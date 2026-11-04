@@ -379,6 +379,11 @@ in {
             ];
         };
 
+        # neovim-remote needs to be on the actual user PATH (not just nixvim's internal
+        # extraPackages, which only wraps the nvim binary itself) since it's invoked by
+        # scripts like godot-nvim that run outside of Neovim entirely.
+        home.packages = [pkgs.neovim-remote];
+
         # Define an extra alias for elevated editing while retaining userspace configurations.
         programs.fish.shellAliases.svi = "sudo -E nvim";
 
@@ -387,5 +392,27 @@ in {
             # (experimental) Configuration options for Alejandra
             indentation = "FourSpaces" # Or: TwoSpaces, Tabs
         '';
+
+        # Wrapper script that reuses a running Neovim instance if one is listening, e.g. for Godot's external editor.
+        home.file.".local/bin/godot-nvim" = {
+            executable = true;
+            text = ''
+                #!/usr/bin/env fish
+                # Reuse a running Neovim instance if one is listening on the socket; otherwise spawn a new terminal.
+                set socket /tmp/godot-nvim.sock
+                set file $argv[1]
+                set line $argv[2]
+
+                if test -S $socket; and nvr --servername $socket --nostart --remote-expr '1' >/dev/null 2>&1
+                    # An instance is already running; open the file as a new buffer in that same window, then focus it.
+                    nvr --servername $socket --remote-silent +$line $file
+                    hyprctl dispatch focuswindow 'class:^(godot-nvim)$' >/dev/null 2>&1
+                else
+                    # No instance running yet; spawn a new terminal with Neovim listening on the socket.
+                    alacritty --class godot-nvim -e nvim --listen $socket +$line $file &
+                    disown
+                end
+            '';
+        };
     };
 }
