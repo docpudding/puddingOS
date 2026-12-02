@@ -5,7 +5,7 @@
     ...
 }:
 with lib; let
-    # Fetches a prebuilt Godot editor zip and patches it to run on NixOS.
+    # Fetch a prebuilt Godot editor zip and patch it to run against Nix store libraries.
     mkGodotBinary = {
         pname,
         version,
@@ -82,15 +82,18 @@ with lib; let
                     runHook postInstall
                 '';
 
+            # Restore a deferred Steam LD_PRELOAD only after the library path is set.
             postFixup =
                 if subdir == null
                 then ''
                     wrapProgram $out/bin/${mainProgram} \
-                        --prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath runtimeLibs}
+                        --prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath runtimeLibs} \
+                        --run 'if [ -n "$GODOT_RDB_PRELOAD" ]; then export LD_PRELOAD="$GODOT_RDB_PRELOAD"; unset GODOT_RDB_PRELOAD; fi'
                 ''
                 else ''
                     makeWrapper $out/share/${mainProgram}/${binaryName} $out/bin/${mainProgram} \
-                        --prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath runtimeLibs}
+                        --prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath runtimeLibs} \
+                        --run 'if [ -n "$GODOT_RDB_PRELOAD" ]; then export LD_PRELOAD="$GODOT_RDB_PRELOAD"; unset GODOT_RDB_PRELOAD; fi'
                 '';
 
             meta = {
@@ -135,6 +138,15 @@ with lib; let
         desktopName = "Godot Voxel 4.7";
         desktopComment = "Godot Engine 4.7.2 with the Voxel Tools module built in";
     };
+
+    # Remote run and debug utility.
+    godotRdb = pkgs.writers.writePython3Bin "godot-rdb" {
+        libraries = [
+            pkgs.python3Packages.click
+            pkgs.python3Packages.vdf
+        ];
+        flakeIgnore = ["E501"];
+    } (builtins.readFile ./godot_rdb.py);
 in {
     options.pos.godot = {
         enable = mkOption {
@@ -149,39 +161,33 @@ in {
             description = "Install the Mono (C#) version of Godot Engine 4.7.2.";
         };
 
-        enableRemoteDebug = mkOption {
-            type = types.bool;
-            default = false;
-            description = "Open ports and add `godot-rdb` command for remote debugging.";
-        };
-
         enableVoxelBuild = mkOption {
             type = types.bool;
             default = false;
             description = "Install a modified Godot Engine 4.7.2 build with Voxel Tools.";
         };
     };
+
     config = mkIf config.pos.enable (mkMerge [
         (mkIf config.pos.godot.enable {
-            environment.systemPackages = [godot472];
+            home.packages = [godot472];
         })
 
         (mkIf config.pos.godot.enableMono {
-            environment.systemPackages = [
+            home.packages = [
                 godot472Mono
                 pkgs.dotnet-sdk
             ];
         })
 
         (mkIf config.pos.godot.enableVoxelBuild {
-            environment.systemPackages = [godotVoxel];
+            home.packages = [godotVoxel];
         })
 
-        (mkIf config.pos.godot.enableRemoteDebug {
-            networking.firewall = mkIf config.pos.godot.enableRemoteDebug {
-                allowedTCPPorts = [6007 6008];
-                allowedUDPPorts = [6007 6008];
-            };
+        (mkIf (config.pos.godot.enable
+        || config.pos.godot.enableMono
+        || config.pos.godot.enableVoxelBuild) {
+            home.packages = [godotRdb];
         })
     ]);
 }

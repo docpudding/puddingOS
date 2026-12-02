@@ -37,7 +37,6 @@ in {
         ./sessions.nix
         ./grub
         ./limine
-        ./godot
         ./steam
         ./kodi
         ./cmd

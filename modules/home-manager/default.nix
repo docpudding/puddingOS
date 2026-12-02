@@ -17,6 +17,7 @@ in {
         ./qb
         ./shell
         ./vi
+        ./godot
     ];
 
     # Configuration for toggling puddingOS and other submodules.
