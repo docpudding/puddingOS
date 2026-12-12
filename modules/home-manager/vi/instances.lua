@@ -176,16 +176,39 @@ local function pick_instance(callback)
     }):find()
 end
 
--- Stop and reattach the LSP clients for the current buffer.
+-- Stop the LSP clients serving the current buffer, then reattach every buffer they served.
 local function restart_buffer_lsp()
     local bufnr = vim.api.nvim_get_current_buf()
-    local clients = vim.lsp.get_clients({bufnr = bufnr})
-    for _, client in ipairs(clients) do
+    local stopped = {}
+    local served_buffers = {}
+
+    -- A single client serves every buffer in its project, so all of them must be reattached.
+    for _, client in ipairs(vim.lsp.get_clients({bufnr = bufnr})) do
+        for attached in pairs(client.attached_buffers) do
+            served_buffers[attached] = true
+        end
+        table.insert(stopped, client)
         client:stop(true)
     end
-    vim.defer_fn(function()
-        vim.cmd("edit")
-    end, 500)
+
+    -- Wait for the old clients to exit so reattaching starts fresh ones instead of reusing them.
+    vim.wait(2000, function()
+        for _, client in ipairs(stopped) do
+            if not client:is_stopped() then
+                return false
+            end
+        end
+        return true
+    end, 20)
+
+    -- Re-fire FileType, which is what triggers LSP attachment, without reloading the buffer.
+    for served in pairs(served_buffers) do
+        if vim.api.nvim_buf_is_valid(served) and vim.api.nvim_buf_is_loaded(served) then
+            vim.api.nvim_buf_call(served, function()
+                vim.api.nvim_exec_autocmds("FileType", {modeline = false})
+            end)
+        end
+    end
 end
 
 _G.PosInstances = {}
@@ -239,19 +262,15 @@ function _G.PosInstances.restart_lsp()
     restart_buffer_lsp()
 end
 
--- Restart LSP clients for the current buffer here.
+-- Restart LSP clients for the current buffer here, then do the same in every other running instance.
 function _G.PosInstances.restart_lsp_everywhere()
     restart_buffer_lsp()
 
+    -- Other instances run this same file, so they can reuse the same restart logic.
     local remote_code = [[
-        local bufnr = vim.api.nvim_get_current_buf()
-        local clients = vim.lsp.get_clients({ bufnr = bufnr })
-        for _, client in ipairs(clients) do
-            client:stop(true)
+        if _G.PosInstances ~= nil then
+            _G.PosInstances.restart_lsp()
         end
-        vim.defer_fn(function()
-            vim.cmd("edit")
-        end, 500)
     ]]
 
     for _, entry in ipairs(list_instances()) do

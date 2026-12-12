@@ -408,6 +408,9 @@ in {
                     nvr --servername $socket --remote-silent +$line $file
                     hyprctl dispatch focuswindow 'class:^(godot-nvim)$' >/dev/null 2>&1
                 else
+                    # Remove a stale socket left by a crashed instance, since nvim refuses to listen on an existing path.
+                    rm -f $socket
+
                     # No instance running yet; spawn a new terminal with Neovim listening on the socket.
                     alacritty --class godot-nvim -e nvim --listen $socket +$line $file &
                     disown
