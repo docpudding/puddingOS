@@ -160,6 +160,30 @@
                     (lib.generators.mkLuaInline ''hl.dsp.window.resize({ x = 0, y = 64, relative = true })'')
                 ];
             }
+            {
+                _args = [
+                    (lib.generators.mkLuaInline ''mod .. " + ALT + SHIFT + left"'')
+                    (lib.generators.mkLuaInline ''hl.dsp.window.resize({ x = -2048, y = 0, relative = true })'')
+                ];
+            }
+            {
+                _args = [
+                    (lib.generators.mkLuaInline ''mod .. " + ALT + SHIFT + right"'')
+                    (lib.generators.mkLuaInline ''hl.dsp.window.resize({ x = 2048, y = 0, relative = true })'')
+                ];
+            }
+            {
+                _args = [
+                    (lib.generators.mkLuaInline ''mod .. " + ALT + SHIFT + up"'')
+                    (lib.generators.mkLuaInline ''hl.dsp.window.resize({ x = 0, y = -2048, relative = true })'')
+                ];
+            }
+            {
+                _args = [
+                    (lib.generators.mkLuaInline ''mod .. " + ALT + SHIFT + down"'')
+                    (lib.generators.mkLuaInline ''hl.dsp.window.resize({ x = 0, y = 2048, relative = true })'')
+                ];
+            }
 
             # Swap workspaces.
             {
