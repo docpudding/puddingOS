@@ -27,7 +27,6 @@ in {
 
         # Enable silent boot.
         boot.consoleLogLevel = 3;
-        boot.initrd.verbose = false;
         boot.kernelParams = [
             "quiet"
             "splash"
